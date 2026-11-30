@@ -13,17 +13,6 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    // Ein 401 hiess hier bis 2026-10-03 pauschal "Nicht angemeldet", und
-    // zwar bevor der Text des Servers gelesen wurde. Fuer eine abgelaufene
-    // Sitzung stimmt das; fuer /auth/change-password nicht, das antwortet mit
-    // 401 auf ein falsches aktuelles Passwort. Der Nutzer saehe dort also
-    // "Nicht angemeldet" und wuerde einen Sitzungsfehler suchen, den es nicht
-    // gibt. Deshalb hat der Text des Servers Vorrang, und "Nicht angemeldet"
-    // bleibt der Rueckfall fuer den Fall, dass keiner mitkommt.
-    // ⚠️ `detail` ist nur bei HTTPException ein Satz. Bei einem
-    // Pydantic-Validierungsfehler ist es eine LISTE von Fehlerobjekten, und die
-    // als Meldung durchzureichen ergibt Objekt-Müll auf dem Bildschirm. Deshalb
-    // wird der Typ geprüft und nicht bloß auf Wahrheit getestet.
     const text = [err.error, err.detail].find((v) => typeof v === 'string' && v);
     if (text) throw new Error(text);
     throw new Error(res.status === 401 ? 'Nicht angemeldet' : res.statusText);

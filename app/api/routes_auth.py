@@ -107,8 +107,6 @@ def logout(
     db: Session = Depends(get_db),
     session_id: str | None = Cookie(None, alias="session_id"),
 ):
-    # PF2: Session server-seitig invalidieren, nicht nur Cookie löschen:
-    # sonst bleibt ein kopiertes/gestohlenes Cookie nach Logout gültig.
     if session_id:
         delete_session(db, session_id)
     response.delete_cookie(key="session_id", path="/")
@@ -162,10 +160,6 @@ def change_password(
 
     user.password_hash = hash_password(body.new_password)
 
-    # Alle anderen Sitzungen beenden, die eigene behalten. Ein Passwortwechsel
-    # ist der Griff, mit dem man einen fremden Zugriff beendet; bleiben die alten
-    # Sitzungen gueltig (72 h), hat er genau das nicht getan. Die eigene bleibt,
-    # weil ein Wechsel, der einen aus der App wirft, wie ein Fehler aussieht.
     stmt = delete(SessionModel).where(SessionModel.user_id == user.id)
     if session_id:
         stmt = stmt.where(SessionModel.session_id != session_id)

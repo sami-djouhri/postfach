@@ -54,9 +54,6 @@ def hat_passwort_anmeldung(user: User) -> bool:
 
 
 def create_session(db: Session, user_id: int) -> str:
-    # Opportunistischer Sweep: get_current_user löscht nur die gerade angefragte
-    # abgelaufene Session, sodass sich alte Sessions sonst unbegrenzt ansammeln
-    # (waren ~5000). Login ist selten genug, um das hier mitzuerledigen.
     db.execute(delete(SessionModel).where(SessionModel.expires_at < datetime.now(timezone.utc)))
     session_id = uuid.uuid4().hex
     expires_at = datetime.now(timezone.utc) + timedelta(hours=settings.SESSION_EXPIRE_HOURS)
@@ -91,9 +88,6 @@ def _postfach_zum_sub(db: Session, mandant: Mandant) -> User:
         return user
 
     if not mandant.darf_anlegen:
-        # Kein Rueckfall auf den Owner. Genau dieser Rueckfall ist der Grund,
-        # warum der Auto-Login-Token abgeloest wird: er hat jeden Fremden still
-        # in fremde Post gesetzt, statt ihn abzuweisen.
         raise HTTPException(
             status_code=403,
             detail="Kein Postfach fuer dieses Konto, und der Mandant ist nicht nachgewiesen",
@@ -120,8 +114,6 @@ def get_current_user(
     session_id: str | None = Cookie(None, alias="session_id"),
     db: Session = Depends(get_db),
 ) -> User:
-    # Vorrang hat der Saganta-Mandant: wo ein geprueftes Konto mitkommt, soll
-    # nicht eine nebenher offene Sitzung entscheiden, wessen Post man sieht.
     mandant = loese_mandant(request)
     if mandant is not None:
         return _postfach_zum_sub(db, mandant)

@@ -52,20 +52,6 @@ _MEINE_BRIEFE = "SELECT id FROM letter WHERE user_id IN (SELECT id FROM user WHE
 PLAN = mechanik.Plan(
     dienst="briefkasten",
     schritte=(
-        # ZUERST die Einbettungen, und das war der Fund dieser Runde.
-        #
-        # `letter_vec` ist eine `vec0`-Virtualtabelle und kann **keinen**
-        # Fremdschluessel haben. Ein Loeschweg, der nur `user` nimmt, meldet
-        # deshalb "sauber" und laesst die Einbettung des geloeschten Briefs
-        # stehen: gemessen am 2026-10-06 blieb in einer Kopie der Live-Datenbank
-        # genau das zurueck (rowid 2 in `letter_vec`, waehrend `letter` nur noch
-        # die 1 kannte). Ein 384-dimensionaler Vektor kodiert den Briefinhalt
-        # und erlaubt Aehnlichkeitssuche; er ist Nutzerinhalt, nicht Verwaltung.
-        #
-        # ⚠️ Vor `user`, denn die Unterabfrage braucht die Briefe noch.
-        # `letter_vec_meta` und `paperless_import_map` tragen dagegen
-        # `ON DELETE CASCADE` auf `letter` und brauchen keinen eigenen Schritt;
-        # geprueft wird das von `abdeckung_pruefen`.
         mechanik.Schritt(
             tabelle="letter_vec",
             wo=f"rowid IN ({_MEINE_BRIEFE})",

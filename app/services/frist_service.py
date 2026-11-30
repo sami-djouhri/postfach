@@ -52,7 +52,6 @@ _FRISTWORT = re.compile(
     r"|zu\s+(?:zahlen|begleichen|überweisen|ueberweisen)|r(?:ü|ue)ckmeldung|antwort\s+bis",
     re.IGNORECASE,
 )
-# Ein Zeitraum ist keine Frist: "vom 01.10.2026 bis 31.10.2026", "Leistungszeitraum".
 _ZEITRAUM = re.compile(r"zeitraum|\bvom\s+\d|\bab\s+\d|g(?:ü|ue)ltig", re.IGNORECASE)
 
 _ZAHLWORT = {

@@ -176,7 +176,6 @@ def _post_upload_background(letter_id: int, user_id: int) -> None:
             db.commit()
     finally:
         db.close()
-    # Delegiere an _quick_scan_background: eigene Session, eigener Loop
     _quick_scan_background(letter_id, user_id)
     # Status final setzen + Semantic-Index
     db = SessionLocal()
@@ -212,8 +211,6 @@ def _quick_scan_background(letter_id: int, user_id: int) -> None:
         db.commit()
         log.info("quick-scan bg: letter %s analysiert (sender=%r, cat=%r)",
                  letter_id, letter.sender, letter.category)
-        # Keine Weitergabe an den Kalender (Entscheid 2026-11-13): Fristen
-        # stehen nur im Briefkasten und gelten erst nach Bestaetigung (frist_bis).
     finally:
         db.close()
 
@@ -299,11 +296,6 @@ def list_senders(
         .order_by(sa_func.lower(Letter.sender))
     ).scalars().all()
     return [s for s in rows if s]
-
-# Alle festen Pfade unter /api/letters stehen VOR "/{letter_id}". FastAPI
-# prueft in Reihenfolge, und "/{letter_id}" passt auf jedes Wort: steht ein
-# fester Pfad dahinter, endet sein Aufruf als 422 ("letter_id ist keine Zahl").
-# So ging es /semantic-search bis 2026-11-13.
 
 
 def _heute() -> date:
@@ -644,8 +636,6 @@ async def analyze_letter(
         letter.analysis_status = "error"
         db.commit()
 
-    # Die Fristen gehen nur als Vorschlag an die Oberflaeche zurueck, kein
-    # Kalender-Push mehr (Entscheid 2026-11-13).
     return result
 
 

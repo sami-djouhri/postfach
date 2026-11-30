@@ -1,31 +1,3 @@
-/* postfach: die Registratur, in der Nachtstudie wie der Rest von Saganta.
- *
- * Bis 2026-11-13 trug der Briefkasten ein eigenes helles Bild (kuehles
- * Kopierpapier, Stempelviolett, Instrument Sans und Courier Prime). Neben
- * Lager, Fitness und der Saganta-Suite sah er wie ein anderes Produkt aus.
- * Entscheid 2026-11-13: gleicher Kopf, gleiche Farben, gleiche Schrift
- * und gleiche Bedienelemente. Vorbild ist `docker/lager/frontend`.
- *
- * Was gilt:
- *
- * 1. FARBEN aus `nachtstudie.css`, ERZEUGT aus
- *    `saganta/packages/design-tokens/src/theme.css` (Waechter prueft die
- *    Kopie taeglich). Die alten Namen (`--bg`, `--text`, `--primary`) bleiben,
- *    weil jede Regel darauf zeigt; sie zeigen jetzt auf `--saganta-*`.
- *    Messing ist die Bedienfarbe (Knopf, aktiver Reiter, Fokus), nicht Zierde.
- *
- * 2. BUNTFARBE BEDEUTET ZUSTAND. Rot heisst ueberfaellig oder Fehler, Gold
- *    heisst bald faellig, Gruen heisst erledigt. Kategorien tragen deshalb
- *    keine eigene Farbe mehr, nur die Tags behalten die vom Nutzer gewaehlte.
- *
- * 3. DER EINGANGSSTEMPEL BLEIBT. Er traegt Eingang und Stand der
- *    Texterkennung in einem Zeichen, unterschieden durch die Form des
- *    Rahmens, nicht durch seine Farbe (Eingangsstempel.tsx).
- *
- * Schrift: Inter wie in der ganzen Suite, Titel halbfett, Zahlen mit
- * Tabellenziffern. Die Dateien liegen unter `src/fonts/` (OFL), kein Abruf
- * bei einem Dritten.
- */
 
 /* Farben und Schrift: erzeugt aus saganta/packages/design-tokens/src/theme.css
    (saganta/scripts/nachtstudie-erzeugen.py), nie von Hand aendern. */
@@ -1013,8 +985,6 @@ input[type='datetime-local'] {
 }
 .page-header { flex-wrap: wrap; }
 
-/* Warmes Schwarz (seit 2026-11-25, wie alle Saganta-Apps): Nebel hinter dem
-   Inhalt und Seitentitel in Mono mit Verlauf. Werte aus nachtstudie.css. */
 body {
   background-image: var(--saganta-nebel);
   background-attachment: fixed;

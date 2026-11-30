@@ -5,7 +5,6 @@ interface AppShellProps {
   sidebar?: ReactNode;
   bottomNav?: ReactNode;
   children: ReactNode;
-  /** Inhaltsbreite. 'reading' für Lesson-Text, 'wide' für Dashboard. */
   variant?: 'wide' | 'reading';
   /** Footer-Markenname, default 'meisterminze' */
   brand?: string;

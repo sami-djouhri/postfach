@@ -43,10 +43,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   };
 
-  // Setzt den Benutzer NICHT neu: der Endpunkt antwortet mit 204 und das
-  // Konto aendert sich nicht. Die eigene Sitzung bleibt absichtlich gueltig
-  // (der Server beendet nur die anderen), ein setUser(null) wuerde hier also
-  // aus einem gelungenen Wechsel einen Rauswurf machen.
   const changePassword = async (currentPassword: string, newPassword: string) => {
     await api.post('/auth/change-password', {
       current_password: currentPassword,

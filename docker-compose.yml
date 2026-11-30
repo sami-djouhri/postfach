@@ -2,14 +2,6 @@ services:
   briefkasten:
     build: .
     container_name: briefkasten
-    # Bewusst KEIN Neustart von selbst (war `unless-stopped`, bis 2026-09-05).
-    # /app/data liegt in einem gocryptfs-Tresor, der nach einem Neustart des
-    # Wirts zu ist. Ein selbsttaetig anlaufender Container faende dort ein
-    # leeres Verzeichnis vor, legte sich eine frische Datenbank an und schriebe
-    # neue Briefe im Klartext auf die Platte, ohne Fehlermeldung.
-    # Start ausschliesslich ueber tresor/start.sh, das den Tresor prueft.
-    # Damit ist der Dienst `expected_state: manual`, gleiches Muster wie
-    # Jellyfin auf node1. Das ist kein Drift, sondern die Bedingung.
     restart: "no"
     security_opt:
       - no-new-privileges:true
@@ -52,17 +44,6 @@ services:
       - DATABASE_URL=sqlite:////app/data/app.db
       - EMBEDDING_URL=http://embedding-service:8000
       - VISION_SCAN_TIMEOUT=30
-      # LLM_BASE_URL und VISION_SCAN_URL stehen hier NICHT mehr. Sie trugen
-      # bis 2026-09-06 die Adressen zweier Rechner dieses Hauses, und ein
-      # `environment:`-Eintrag haette jeden Wert aus der .env ueberschrieben:
-      # wer die Suite anderswo aufsetzt, haette den Wert gesetzt und trotzdem
-      # den fremden bekommen. Beide kommen jetzt ueber die .env (env_file
-      # oben), leer heisst „Funktion aus":
-      #   LLM_BASE_URL      Analyse eines Briefes durch ein Sprachmodell
-      #   VISION_SCAN_URL   Foto entzerren und zu PDF wandeln, sonst wird das
-      #                     Original abgelegt
-      #   STT_URL           Sprachnotiz in Text wandeln (STT_CA_FILE fuer eine
-      #                     eigene CA); im Homelab setzt das docker-compose.homelab.yml
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
@@ -75,14 +56,6 @@ services:
         limits:
           memory: 512m
           cpus: "1.0"
-    # `kalender-net` ist am 2026-09-06 entfallen. Es war ein Alias auf das
-    # Default-Netz des kalender-Projekts und existierte nur, damit
-    # `http://kalender:8085` aufloest. Gemessen: der Name zeigt auf 10.210.3.x,
-    # also auf cc-apps, in dem beide Dienste ohnehin haengen. Der Alias wurde
-    # schon vorher nicht benutzt, kostete aber ein `external: true`-Netz, das
-    # ein Fremder nicht anlegen kann, weil es aus einem fremden Compose-Projekt
-    # stammt. (Es hiess hier ausserdem `kalender-net` und in mealprep
-    # `kalender_net`: derselbe Ort in zwei Schreibweisen.)
     networks:
       - default
       - eingang-net
@@ -97,17 +70,6 @@ volumes:
   # Klartext. Loeschen ist ein bewusster eigener Schritt, siehe tresor/umziehen.sh.
   briefkasten-data:
 
-# Lokal definiert statt `external: true`, damit dieses Compose ueberall laeuft
-# und nicht nur auf dem einen Wirt, der die Bruecken vorher angelegt hat. Die
-# Homelab-Sicht steht in `docker-compose.homelab.yml` und wird ueber COMPOSE_FILE
-# in der .env mitgeladen.
-#
-# Die Schluessel heissen seit dem 2026-10-06 nicht mehr wie die Zonen: ohne
-# das Override entstand sonst ein privates `postfach_cc-core`, das wie die Zone
-# aussieht und keine ist, und ein Container darin ist fuer
-# `docker-network-watcher` unsichtbar. Alle sechs Suite-Teile und das Dach
-# fuehren denselben Satz Namen und Subnetze, damit die Verschmelzung beim
-# `include:` widerspruchsfrei bleibt. `docker/docs/SUBNETZE_BASIS_COMPOSE.md`.
 networks:
   eingang-net:
     ipam:

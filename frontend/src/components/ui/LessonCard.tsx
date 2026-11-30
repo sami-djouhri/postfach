@@ -1,8 +1,3 @@
-/**
- * LessonCard: Beispiel-Komposition aus Card + Badge + ProgressBar.
- * Zeigt das design-system im echten Lernen-Kontext und ersetzt die
- * dunklen Track-Tile-Komponenten 1:1.
- */
 import Link from 'next/link';
 import { Card, CardTitle, CardDescription } from './Card';
 import { Badge } from './Badge';
