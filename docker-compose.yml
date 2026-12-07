@@ -1,0 +1,85 @@
+services:
+  briefkasten:
+    build: .
+    container_name: briefkasten
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run
+    ports:
+      - "127.0.0.1:8101:8000"
+    volumes:
+      # Datenbank, Volltext-Index, Vektoren und Scans liegen im gocryptfs-Tresor
+      # (tresor/README.md). Verschluesselt ist damit alles auf einmal: eine
+      # einzelne Spalte zu verschluesseln waere wirkungslos gewesen, weil der
+      # FTS5-Index dieselben Woerter im selben SQLite-File haelt.
+      #
+      # Der Pfad zeigt bewusst auf das Unterverzeichnis `daten` IM Tresor,
+      # nicht auf den Mountpunkt selbst, und `create_host_path` steht auf false.
+      # Damit ist der Schutz strukturell statt nur eine Verabredung: bei
+      # geschlossenem Tresor gibt es `mount/daten` nicht, und Docker verweigert
+      # den Start mit einer klaren Meldung. Zeigte der Mount auf `mount/`, waere
+      # das bei geschlossenem Tresor ein leeres, aber existierendes Verzeichnis,
+      # und der Dienst liefe an, legte eine frische Datenbank an und schriebe
+      # neue Briefe im Klartext auf die Platte. Nichts daran saehe nach Fehler
+      # aus, und der Schutz haenge daran, dass jemand tresor/start.sh benutzt.
+      - type: bind
+        # `$HOME` statt eines festen Pfades: auf dem Wirt, auf dem dieses
+        # Projekt entstanden ist, ergibt das denselben Ort wie zuvor, in einer
+        # fremden Installation den richtigen. Ein eingebackenes
+        # /home/<name>/... haette einem Selbsthoster eine Fehlermeldung ueber
+        # ein Verzeichnis gezeigt, das es bei ihm nie geben sollte.
+        source: ${POSTFACH_DATEN:-${HOME}/postfach-tresor/mount/daten}
+        target: /app/data
+        bind:
+          create_host_path: false
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=sqlite:////app/data/app.db
+      - EMBEDDING_URL=http://embedding-service:8000
+      - VISION_SCAN_TIMEOUT=30
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1.0"
+    networks:
+      - default
+      - eingang-net
+      - kern-net
+      - app-net
+
+volumes:
+  # Nicht mehr eingehaengt, seit /app/data im Tresor liegt. Der Eintrag bleibt
+  # stehen, solange das Volume als Rueckweg existiert: entfernt man ihn zuerst,
+  # sammelt `docker volume prune` es bei naechster Gelegenheit ein.
+  # ⚠️ Solange es existiert, liegt der Bestand doppelt vor, einmal davon im
+  # Klartext. Loeschen ist ein bewusster eigener Schritt, siehe tresor/umziehen.sh.
+  briefkasten-data:
+
+networks:
+  eingang-net:
+    ipam:
+      config:
+        - subnet: 10.212.1.0/24
+  kern-net:
+    ipam:
+      config:
+        - subnet: 10.212.3.0/24
+  app-net:
+    ipam:
+      config:
+        - subnet: 10.212.2.0/24

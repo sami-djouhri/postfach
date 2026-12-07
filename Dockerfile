@@ -1,0 +1,47 @@
+# Stage 1: Frontend build
+# Stufe erzeugt nur JS/CSS ohne Architektur: auf app-offload (x86) nativ statt unter QEMU bauen.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend
+WORKDIR /app/frontend
+COPY frontend/package.json frontend/package-lock.json* ./
+RUN npm ci || npm install
+COPY frontend/ ./
+RUN npm run build
+
+# Stage 2: Backend + Frontend
+FROM python:3.13-slim AS backend
+RUN apt-get update \
+ && apt-get -y upgrade \
+ && rm -rf /var/lib/apt/lists/*
+
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        tesseract-ocr \
+        tesseract-ocr-deu \
+        poppler-utils \
+        libglib2.0-0 \
+        libgl1 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY pyproject.toml .
+COPY app/ app/
+COPY migrations/ migrations/
+COPY alembic.ini .
+COPY scripts/ scripts/
+
+RUN pip install --no-cache-dir . && \
+    mkdir -p /app/data/files
+
+COPY --from=frontend /app/frontend/dist app/static/
+
+RUN adduser --disabled-password --gecos "" --uid 1000 appuser && \
+    chown -R appuser:appuser /app
+
+USER appuser
+
+ENV DATABASE_URL=sqlite:////app/data/app.db
+
+CMD alembic upgrade head && \
+    uvicorn app.main:app --host 0.0.0.0 --port 8000
