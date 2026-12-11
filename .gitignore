@@ -40,3 +40,4 @@ voices/
 zigbee.db
 *.bak-*
 *.bak
+*.egg-info/

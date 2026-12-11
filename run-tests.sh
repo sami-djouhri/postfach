@@ -6,7 +6,7 @@ IMAGE="${IMAGE:-postfach-briefkasten}"
 
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
   echo "Image '$IMAGE' fehlt. Erst bauen:"
-  echo "  docker compose build"
+  echo "  python3 interne Notiz bau"
   exit 1
 fi
 
