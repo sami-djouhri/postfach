@@ -18,7 +18,7 @@ from app.domain import DomainError
 from app.models import Session as SessionModel
 from app.models import User
 from app.config import settings
-from app.schemas import ChangePasswordRequest, LoginRequest, RegisterRequest, UserOut
+from app.schemas import ChangePasswordRequest, LoginRequest, UserOut
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -49,34 +49,16 @@ def _benutzer_aus(user: User) -> UserOut:
     )
 
 
-@router.post("/register", response_model=UserOut, status_code=201)
-def register(body: RegisterRequest, response: Response, db: Session = Depends(get_db)):
-    existing = db.execute(
-        select(User).where(User.username == body.username)
-    ).scalar_one_or_none()
-    if existing:
-        raise DomainError("Benutzername bereits vergeben")
-
-    user = User(
-        username=body.username,
-        password_hash=hash_password(body.password),
-        display_name=body.display_name,
+@router.post("/register", status_code=403)
+def register():
+    """Abgeschaltet (Entscheid 12.12.2026): ohne Einschraenkung konnte
+    jeder, der den Dienst erreicht, ein Konto anlegen. Konten entstehen ueber
+    die Saganta-Anmeldung (token-login) oder als Betreiberschritt. Die Route
+    bleibt stehen, damit ein alter Client eine klare 403 bekommt statt 405."""
+    raise HTTPException(
+        status_code=403,
+        detail="Registrierung ist abgeschaltet, Anmeldung ueber Saganta",
     )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
-
-    session_id = create_session(db, user.id)
-    response.set_cookie(
-        key="session_id",
-        value=session_id,
-        httponly=True,
-        samesite="lax",
-        max_age=72 * 3600,
-        path="/",
-    )
-
-    return _benutzer_aus(user)
 
 
 @router.post("/login", response_model=UserOut)

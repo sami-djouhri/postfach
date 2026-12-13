@@ -15,6 +15,8 @@ from sqlalchemy.orm import Session, joinedload
 from app.config import settings
 from app.db import get_db
 from app.models import Account, Letter, LetterFile
+from app.services.frist_service import monate_zurueck
+from app.services.letter_service import utc_ohne_zone
 from app.suchmuster import ESCAPE, enthaelt
 
 router = APIRouter(prefix="/api/internal", tags=["internal"])
@@ -79,6 +81,7 @@ def search(
     pattern = enthaelt(q)
     stmt = (
         select(Letter)
+        .where(Letter.deleted_at.is_(None))
         .where(
             or_(
                 Letter.title.ilike(pattern, escape=ESCAPE),
@@ -111,13 +114,14 @@ def stats(
     _: None = Depends(_check_token),
     db: Session = Depends(get_db),
 ):
-    total = db.scalar(select(func.count(Letter.id))) or 0
+    aktiv = Letter.deleted_at.is_(None)
+    total = db.scalar(select(func.count(Letter.id)).where(aktiv)) or 0
     archived = (
-        db.scalar(select(func.count(Letter.id)).where(Letter.is_archived.is_(True))) or 0
+        db.scalar(select(func.count(Letter.id)).where(aktiv, Letter.is_archived.is_(True))) or 0
     )
     pending_ocr = (
         db.scalar(
-            select(func.count(Letter.id)).where(Letter.ocr_status.notin_(["completed", "done"]))
+            select(func.count(Letter.id)).where(aktiv, Letter.ocr_status.notin_(["completed", "done"]))
         )
         or 0
     )
@@ -143,6 +147,7 @@ def list_letters(
 ):
     stmt = (
         select(Letter)
+        .where(Letter.deleted_at.is_(None))
         .options(joinedload(Letter.tags), joinedload(Letter.files))
         .order_by(Letter.created_at.desc())
     )
@@ -180,7 +185,7 @@ def get_letter(
 ):
     stmt = (
         select(Letter)
-        .where(Letter.id == letter_id)
+        .where(Letter.id == letter_id, Letter.deleted_at.is_(None))
         .options(joinedload(Letter.tags), joinedload(Letter.files))
     )
     letter = db.execute(stmt).unique().scalar_one_or_none()
@@ -218,7 +223,7 @@ def patch_letter(
                 v = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=f"snoozed_until: {exc}")
-            letter.snoozed_until = v
+            letter.snoozed_until = utc_ohne_zone(v)
     if "paperless_id" in payload:
         raw = payload["paperless_id"]
         letter.paperless_id = str(raw) if raw is not None else None
@@ -302,7 +307,7 @@ def internal_list_accounts(
 ):
     """Vertrags-/Abo-Konten fuer die Saganta-Post-Aggregation (Single-Tenant-Trust,
     ueber alle User). notice_within_days: nur Vertraege mit Kuendigungsfrist in N Tagen,
-    aufgeloest aus notice_deadline bzw. end_date - notice_period_months (30 Tage/Monat)."""
+    aufgeloest aus notice_deadline bzw. end_date - notice_period_months (Kalendermonate)."""
     stmt = select(Account)
     if only_active:
         stmt = stmt.where(Account.is_active == True)
@@ -314,7 +319,7 @@ def internal_list_accounts(
         if not deadline_str and a.end_date and a.notice_period_months:
             try:
                 ed = datetime.strptime(a.end_date, "%Y-%m-%d").date()
-                deadline_str = (ed - timedelta(days=a.notice_period_months * 30)).isoformat()
+                deadline_str = monate_zurueck(ed, a.notice_period_months).isoformat()
             except ValueError:
                 deadline_str = None
         days_until = None

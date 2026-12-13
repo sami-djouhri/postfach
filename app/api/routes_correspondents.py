@@ -1,5 +1,6 @@
 """Correspondent-CRUD für Saganta-Document-Engine."""
 from fastapi import APIRouter, Body, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
@@ -48,8 +49,24 @@ def patch_correspondent(
     if unknown:
         raise HTTPException(status_code=400, detail=f"unsupported: {sorted(unknown)}")
     if "name" in payload and payload["name"]:
-        c.name = str(payload["name"])[:300]
-        c.normalized = correspondent_service.normalize_name(c.name)
+        name = str(payload["name"])[:300]
+        normalized = correspondent_service.normalize_name(name)
+        # Der Unique-Index (user_id, normalized) wuerde sonst erst beim Commit
+        # zuschlagen, und die Anfrage endete als 500.
+        doppelt = db.execute(
+            select(Correspondent.id).where(
+                Correspondent.user_id == user.id,
+                Correspondent.normalized == normalized,
+                Correspondent.id != c.id,
+            )
+        ).first()
+        if doppelt:
+            raise HTTPException(
+                status_code=409,
+                detail={"reason": "name exists", "correspondent_id": doppelt[0]},
+            )
+        c.name = name
+        c.normalized = normalized
     for k in ("address", "contact_info", "notes"):
         if k in payload:
             setattr(c, k, payload[k])

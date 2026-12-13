@@ -3,7 +3,6 @@ import { useAuth } from './auth';
 import ErrorBoundary from './components/ErrorBoundary';
 import BottomNav from './components/BottomNav';
 import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
 import DashboardPage from './pages/DashboardPage';
 import BriefListPage from './pages/BriefListPage';
 import BriefDetailPage from './pages/BriefDetailPage';
@@ -42,7 +41,6 @@ export default function App() {
       <saganta-kopf app="post" titel="Briefkasten"></saganta-kopf>
       <Routes>
         <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
-        <Route path="/register" element={user ? <Navigate to="/" replace /> : <RegisterPage />} />
         <Route path="/" element={<RequireAuth><DashboardPage /></RequireAuth>} />
         <Route path="/briefe" element={<RequireAuth><BriefListPage /></RequireAuth>} />
         <Route path="/briefe/:id" element={<RequireAuth><BriefDetailPage /></RequireAuth>} />

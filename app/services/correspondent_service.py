@@ -92,6 +92,7 @@ def merge(db: Session, user_id: int, source_id: int, target_id: int) -> int:
     ).scalars().all()
     for l in letters:
         l.correspondent_id = target_id
+    db.flush()
     db.delete(src)
     db.commit()
     return len(letters)

@@ -3,6 +3,7 @@ import logging
 import os
 import ssl
 import uuid
+from contextlib import contextmanager
 from datetime import date, datetime, timezone
 
 import httpx
@@ -527,43 +528,98 @@ def upload_file(
     if len(content) > settings.MAX_UPLOAD_SIZE:
         raise DomainError("Datei zu gross (max. 20 MB)")
 
-    effective_content_type = file.content_type
-    scanned = _vision_scan(content, file.filename or "upload", file.content_type)
+    letter_file = datei_anhaengen(db, letter, user.id, content,
+                                  file.filename or "upload", file.content_type)
+    db.commit()
+    db.refresh(letter_file)
+    if background is not None:
+        background.add_task(_post_upload_background, letter_id, user.id)
+    return _file_out(letter_file)
+
+
+def _brief_verwerfen(db: Session, letter_id: int, user_id: int,
+                     geschrieben: list[str]) -> None:
+    """Raeumt einen neu angelegten Brief nach einem Fehler beim Ablegen ab:
+    Rollback, schon geschriebene Dateien von der Platte, Brief hart loeschen."""
+    db.rollback()
+    user_dir = os.path.join(settings.FILES_DIR, str(user_id))
+    for name in geschrieben:
+        try:
+            os.remove(os.path.join(user_dir, name))
+        except FileNotFoundError:
+            pass
+        except OSError:
+            log.exception("Brief %s: Datei liess sich nicht entfernen", letter_id)
+    try:
+        LetterService(db).hard_delete(letter_id, user_id)
+    except Exception:
+        db.rollback()
+        log.exception("Brief %s: halber Brief liess sich nicht entfernen", letter_id)
+
+
+@contextmanager
+def neuer_brief_oder_nichts(db: Session, letter_id: int, user_id: int):
+    """Ablegen der Dateien eines eben angelegten Briefs, alles oder nichts.
+
+    ``LetterService.create`` committet sofort. Scheitert danach eine Datei, blieben
+    ohne diesen Rahmen ein leerer Brief und Dateien ohne DB-Verweis zurueck. Der
+    Block bekommt eine Liste, in die jeder Dateiname VOR dem Schreiben kommt; der
+    Commit gehoert in den Block.
+    """
+    geschrieben: list[str] = []
+    try:
+        yield geschrieben
+    except Exception:
+        _brief_verwerfen(db, letter_id, user_id, geschrieben)
+        raise
+
+
+def datei_anhaengen(db: Session, letter: Letter, user_id: int, content: bytes,
+                    original_filename: str, content_type: str,
+                    geschrieben: list[str] | None = None) -> LetterFile:
+    """Legt eine gepruefte Datei ab und haengt sie als naechste Seite an.
+
+    Gemeinsamer Weg fuer ``POST /{letter_id}/files`` und die native App
+    (``api/app_zugang.py``): Bildentzerrung, Ablage, Seitenzahl, OCR-Status
+    zuruecksetzen. Committet nicht; den Anstoss der Pipeline
+    (``_post_upload_background``) setzt der Aufrufer nach dem Commit.
+    """
+    effective_content_type = content_type
+    scanned = _vision_scan(content, original_filename, content_type)
     if scanned is not None:
         content, effective_content_type = scanned
 
     ext = EXTENSION_MAP.get(effective_content_type, ".bin")
-    filename = f"{letter_id}_{uuid.uuid4().hex}{ext}"
+    filename = f"{letter.id}_{uuid.uuid4().hex}{ext}"
 
-    user_dir = os.path.join(settings.FILES_DIR, str(user.id))
+    user_dir = os.path.join(settings.FILES_DIR, str(user_id))
     os.makedirs(user_dir, exist_ok=True)
     file_path = os.path.join(user_dir, filename)
 
+    if geschrieben is not None:
+        geschrieben.append(filename)
     with open(file_path, "wb") as f:
         f.write(content)
 
     page_number = len(letter.files) + 1
 
     letter_file = LetterFile(
-        letter_id=letter_id,
+        letter_id=letter.id,
         filename=filename,
-        original_filename=file.filename or "upload",
+        original_filename=original_filename,
         content_type=effective_content_type,
         file_size=len(content),
         page_number=page_number,
     )
     db.add(letter_file)
+    # Auch in der Sammlung, damit die naechste Seite ihre Nummer richtig zaehlt.
+    letter.files.append(letter_file)
 
     # Reset OCR status if files change: Pipeline läuft danach automatisch.
     if letter.ocr_status == "done":
         letter.ocr_status = "pending"
     letter.analysis_status = "processing"
-
-    db.commit()
-    db.refresh(letter_file)
-    if background is not None:
-        background.add_task(_post_upload_background, letter_id, user.id)
-    return _file_out(letter_file)
+    return letter_file
 
 
 @router.get("/{letter_id}/files/{file_id}")
@@ -699,29 +755,31 @@ def quick_scan(
     )
 
     # Vision-Scan + File speichern (deckt sich mit upload_file)
-    effective_content_type = file.content_type
-    scanned = _vision_scan(content, file.filename or "upload", file.content_type)
-    if scanned is not None:
-        content, effective_content_type = scanned
+    with neuer_brief_oder_nichts(db, letter.id, user.id) as geschrieben:
+        effective_content_type = file.content_type
+        scanned = _vision_scan(content, file.filename or "upload", file.content_type)
+        if scanned is not None:
+            content, effective_content_type = scanned
 
-    ext = EXTENSION_MAP.get(effective_content_type, ".bin")
-    filename = f"{letter.id}_{uuid.uuid4().hex}{ext}"
-    user_dir = os.path.join(settings.FILES_DIR, str(user.id))
-    os.makedirs(user_dir, exist_ok=True)
-    file_path = os.path.join(user_dir, filename)
-    with open(file_path, "wb") as f:
-        f.write(content)
+        ext = EXTENSION_MAP.get(effective_content_type, ".bin")
+        filename = f"{letter.id}_{uuid.uuid4().hex}{ext}"
+        user_dir = os.path.join(settings.FILES_DIR, str(user.id))
+        os.makedirs(user_dir, exist_ok=True)
+        file_path = os.path.join(user_dir, filename)
+        geschrieben.append(filename)
+        with open(file_path, "wb") as f:
+            f.write(content)
 
-    letter_file = LetterFile(
-        letter_id=letter.id,
-        filename=filename,
-        original_filename=file.filename or "upload",
-        content_type=effective_content_type,
-        file_size=len(content),
-        page_number=1,
-    )
-    db.add(letter_file)
-    db.commit()
+        letter_file = LetterFile(
+            letter_id=letter.id,
+            filename=filename,
+            original_filename=file.filename or "upload",
+            content_type=effective_content_type,
+            file_size=len(content),
+            page_number=1,
+        )
+        db.add(letter_file)
+        db.commit()
 
     # OCR synchron (Tesseract ~2-5 s pro Seite)
     ocr_svc = OcrService(db)
@@ -792,20 +850,22 @@ def quick_scan_multi(
     # Alle Items als LetterFiles speichern
     user_dir = os.path.join(settings.FILES_DIR, str(user.id))
     os.makedirs(user_dir, exist_ok=True)
-    for page_num, (content, original_fn, ct) in enumerate(items, start=1):
-        ext = EXTENSION_MAP.get(ct, ".bin")
-        fn = f"{letter.id}_{uuid.uuid4().hex}{ext}"
-        with open(os.path.join(user_dir, fn), "wb") as fh:
-            fh.write(content)
-        db.add(LetterFile(
-            letter_id=letter.id,
-            filename=fn,
-            original_filename=original_fn,
-            content_type=ct,
-            file_size=len(content),
-            page_number=page_num,
-        ))
-    db.commit()
+    with neuer_brief_oder_nichts(db, letter.id, user.id) as geschrieben:
+        for page_num, (content, original_fn, ct) in enumerate(items, start=1):
+            ext = EXTENSION_MAP.get(ct, ".bin")
+            fn = f"{letter.id}_{uuid.uuid4().hex}{ext}"
+            geschrieben.append(fn)
+            with open(os.path.join(user_dir, fn), "wb") as fh:
+                fh.write(content)
+            db.add(LetterFile(
+                letter_id=letter.id,
+                filename=fn,
+                original_filename=original_fn,
+                content_type=ct,
+                file_size=len(content),
+                page_number=page_num,
+            ))
+        db.commit()
 
     # OCR synchron über alle Files
     ocr_svc = OcrService(db)
@@ -917,19 +977,21 @@ def voice_memo(
     ext = _AUDIO_EXTENSION_MAP.get(file.content_type, ".bin")
     filename = f"{letter.id}_{uuid.uuid4().hex}{ext}"
     user_dir = os.path.join(settings.FILES_DIR, str(user.id))
-    os.makedirs(user_dir, exist_ok=True)
-    with open(os.path.join(user_dir, filename), "wb") as fh:
-        fh.write(content)
-    db.add(LetterFile(
-        letter_id=letter.id,
-        filename=filename,
-        original_filename=file.filename or "memo.webm",
-        content_type=file.content_type,
-        file_size=len(content),
-        page_number=1,
-        ocr_text=transcript,
-    ))
-    db.commit()
+    with neuer_brief_oder_nichts(db, letter.id, user.id) as geschrieben:
+        os.makedirs(user_dir, exist_ok=True)
+        geschrieben.append(filename)
+        with open(os.path.join(user_dir, filename), "wb") as fh:
+            fh.write(content)
+        db.add(LetterFile(
+            letter_id=letter.id,
+            filename=filename,
+            original_filename=file.filename or "memo.webm",
+            content_type=file.content_type,
+            file_size=len(content),
+            page_number=1,
+            ocr_text=transcript,
+        ))
+        db.commit()
     db.refresh(letter)
 
     # LLM-Analyse im Hintergrund (gleiche Pipeline wie quick-scan)
@@ -1017,22 +1079,24 @@ def bulk_upload(
             tag_ids=[],
         )
 
-        ext = EXTENSION_MAP.get(effective_content_type, ".bin")
-        fn = f"{letter.id}_{uuid.uuid4().hex}{ext}"
-        with open(os.path.join(user_dir, fn), "wb") as fh:
-            fh.write(content)
-        db.add(LetterFile(
-            letter_id=letter.id,
-            filename=fn,
-            original_filename=upload.filename or "upload",
-            content_type=effective_content_type,
-            file_size=len(content),
-            page_number=1,
-        ))
-        # Pipeline-Status: sofort 'processing', Worker setzt 'done'.
-        letter.analysis_status = "processing"
-        letter.ocr_status = "pending"
-        db.commit()
+        with neuer_brief_oder_nichts(db, letter.id, user.id) as geschrieben:
+            ext = EXTENSION_MAP.get(effective_content_type, ".bin")
+            fn = f"{letter.id}_{uuid.uuid4().hex}{ext}"
+            geschrieben.append(fn)
+            with open(os.path.join(user_dir, fn), "wb") as fh:
+                fh.write(content)
+            db.add(LetterFile(
+                letter_id=letter.id,
+                filename=fn,
+                original_filename=upload.filename or "upload",
+                content_type=effective_content_type,
+                file_size=len(content),
+                page_number=1,
+            ))
+            # Pipeline-Status: sofort 'processing', Worker setzt 'done'.
+            letter.analysis_status = "processing"
+            letter.ocr_status = "pending"
+            db.commit()
         background.add_task(_post_upload_background, letter.id, user.id)
         created.append({
             "letter_id": letter.id,

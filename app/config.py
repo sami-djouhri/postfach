@@ -6,6 +6,9 @@ class Settings(BaseSettings):
     LLM_BASE_URL: str = "http://localhost:8080"
     LLM_TIMEOUT_SEC: int = 180
     MAX_UPLOAD_SIZE: int = 20 * 1024 * 1024  # 20 MB
+    # Ganzer Anfragekoerper, vor jedem Parsen (app/anfrage_grenze.py). Liegt
+    # knapp ueber dem App-Vhost (120m), damit nginx vorne zuerst greift.
+    MAX_REQUEST_SIZE: int = 125 * 1024 * 1024
     FILES_DIR: str = "/app/data/files"
     SESSION_EXPIRE_HOURS: int = 72
     KG_INTERNAL_TOKEN: str = ""
@@ -32,6 +35,10 @@ class Settings(BaseSettings):
     # scripts/postfach-binden.py, einmal und sichtbar.
     POSTFACH_TENANT_SECRET: str = ""
     TENANT_HEADER_ENFORCE: int = 0
+    # Native App "Saganta Post" (Bearer, aud=postfach-api, app/backend_auth.py).
+    # Das Geheimnis ist das SAGANTA_BACKEND_SECRET des auth-service. Leer heisst:
+    # jeder Bearer bekommt 401. Setzt `werkzeug/app-anmeldung-einrichten.sh`.
+    POSTFACH_SAGANTA_BACKEND_SECRET: str = ""
     # Bewusst LEER statt einer Adresse aus dem Netz, in dem dieser Dienst
     # entstanden ist. Eine Vorbelegung, die auf einen bestimmten Rechner zeigt,
     # ist fuer jeden anderen falsch, und zwar auf die stille Art: der Dienst

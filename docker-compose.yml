@@ -44,6 +44,10 @@ services:
       - DATABASE_URL=sqlite:////app/data/app.db
       - EMBEDDING_URL=http://embedding-service:8000
       - VISION_SCAN_TIMEOUT=30
+      # Native App "Saganta Post" (Bearer aud=postfach-api). Der Wert steht nur
+      # in der .env, gesetzt von werkzeug/app-anmeldung-einrichten.sh; leer
+      # heisst: /api/app antwortet jedem Bearer mit 401.
+      - POSTFACH_SAGANTA_BACKEND_SECRET=${POSTFACH_SAGANTA_BACKEND_SECRET:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
@@ -57,7 +61,6 @@ services:
           memory: 512m
           cpus: "1.0"
     networks:
-      - default
       - eingang-net
       - kern-net
       - app-net

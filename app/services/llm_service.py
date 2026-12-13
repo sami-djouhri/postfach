@@ -32,6 +32,10 @@ def _strip_codeblock(text: str) -> str:
     return m.group(1) if m else text
 
 
+def _text(wert) -> str | None:
+    return wert if isinstance(wert, str) else None
+
+
 class LlmService:
     def __init__(self):
         self.base_url = settings.LLM_BASE_URL.rstrip("/")
@@ -83,21 +87,32 @@ class LlmService:
         try:
             result = json.loads(cleaned)
         except json.JSONDecodeError:
-            logger.warning("LLM returned non-JSON response: %s", content[:300])
+            logger.warning("LLM returned non-JSON response (%d Zeichen)", len(content))
+            return LlmAnalysisResult(error="KI-Antwort konnte nicht verarbeitet werden")
+
+        # Gueltiges JSON ist noch kein Objekt: kleine Modelle schicken auch eine
+        # Liste oder einen blanken Text. Und ``null`` oder eine Zahl in einem
+        # Textfeld darf die Analyse nicht mit einem ValidationError abbrechen.
+        if not isinstance(result, dict):
+            logger.warning("LLM returned JSON without object: %s", type(result).__name__)
             return LlmAnalysisResult(error="KI-Antwort konnte nicht verarbeitet werden")
 
         fristen = []
-        for f in result.get("fristen", []) or []:
-            if isinstance(f, dict) and f.get("datum") and f.get("beschreibung"):
+        roh_fristen = result.get("fristen")
+        for f in roh_fristen if isinstance(roh_fristen, list) else []:
+            if not isinstance(f, dict):
+                continue
+            datum, beschreibung = _text(f.get("datum")), _text(f.get("beschreibung"))
+            if datum and beschreibung:
                 fristen.append(FristItem(
-                    typ=f.get("typ", "termin"),
-                    datum=f["datum"],
-                    beschreibung=f["beschreibung"],
+                    typ=_text(f.get("typ")) or "termin",
+                    datum=datum,
+                    beschreibung=beschreibung,
                 ))
         return LlmAnalysisResult(
-            titel=result.get("titel"),
-            absender=result.get("absender"),
-            kategorie=result.get("kategorie"),
-            zusammenfassung=result.get("zusammenfassung"),
+            titel=_text(result.get("titel")),
+            absender=_text(result.get("absender")),
+            kategorie=_text(result.get("kategorie")),
+            zusammenfassung=_text(result.get("zusammenfassung")),
             fristen=fristen,
         )

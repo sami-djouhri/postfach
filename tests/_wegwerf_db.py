@@ -64,5 +64,14 @@ def engine_fuer(pfad: str):
     @event.listens_for(engine, "connect")
     def _pragma(dbapi_conn, _rec):
         dbapi_conn.execute("PRAGMA foreign_keys=ON")
+        # Wie app/db.py: ohne die Erweiterung ist letter_vec (vec0) nicht
+        # ansprechbar, und der Loeschweg scheitert an seinem ersten Schritt.
+        try:
+            import sqlite_vec
+            dbapi_conn.enable_load_extension(True)
+            sqlite_vec.load(dbapi_conn)
+            dbapi_conn.enable_load_extension(False)
+        except Exception:
+            pass
 
     return engine

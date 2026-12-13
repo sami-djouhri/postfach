@@ -1,3 +1,4 @@
+import logging
 import time
 from pathlib import Path
 
@@ -16,6 +17,9 @@ from app.api.routes_stats import router as stats_router
 from app.api.routes_tags import router as tags_router
 from app.api.routes_correspondents import router as correspondents_router
 from app.api.routes_accounts import router as accounts_router
+from app.api.app_zugang import KeinSpeichernFuerApp, router as app_router
+from app.anfrage_grenze import AnfrageGrenze
+from app.config import settings
 from app.db import SessionLocal
 from app.domain import DomainError
 
@@ -76,6 +80,12 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 
+# Zuletzt hinzugefuegt, also aussen: no-store gilt auch fuer 429 und 401.
+app.add_middleware(KeinSpeichernFuerApp)
+# Ganz aussen: ein zu grosser Koerper wird abgewiesen, bevor Starlette ihn
+# nach /tmp (tmpfs, zaehlt gegen das Speicherlimit) spoolt.
+app.add_middleware(AnfrageGrenze, hoechstens=settings.MAX_REQUEST_SIZE)
+
 app.include_router(auth_router)
 app.include_router(letters_router)
 app.include_router(tags_router)
@@ -84,6 +94,7 @@ app.include_router(internal_router)
 app.include_router(stats_router)
 app.include_router(correspondents_router)
 app.include_router(accounts_router)
+app.include_router(app_router)
 
 
 @app.get("/health", tags=["health"])
@@ -93,8 +104,11 @@ def health():
         db.execute(text("SELECT 1"))
         db.close()
         return {"status": "ok"}
-    except Exception as e:
-        return JSONResponse({"status": "error", "message": str(e)}, status_code=503)
+    except Exception:
+        # Die Ausnahme nennt Wirt, Datenbank und Nutzer; /health ist ohne
+        # Anmeldung erreichbar, also nur ins Log.
+        logging.getLogger(__name__).exception("health: Datenbank nicht erreichbar")
+        return JSONResponse({"status": "error", "message": "database unavailable"}, status_code=503)
 
 
 @app.exception_handler(DomainError)

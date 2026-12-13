@@ -67,10 +67,19 @@ class SearchService:
         sanitized = _sanitize_fts(query)
         if sanitized:
             try:
+                # Mandant und Papierkorb VOR LIMIT/OFFSET filtern. Vorher wurde
+                # ueber alle Mandanten sortiert und begrenzt und erst danach
+                # gefiltert: hoeher bewertete fremde Treffer verdraengten die
+                # eigenen, die Seite kam leer zurueck.
                 rowids = [
                     r[0] for r in self.db.execute(
-                        text("SELECT rowid FROM letter_fts WHERE letter_fts MATCH :q ORDER BY rank LIMIT :lim OFFSET :off"),
-                        {"q": sanitized, "lim": limit, "off": skip},
+                        text(
+                            "SELECT rowid FROM letter_fts WHERE letter_fts MATCH :q"
+                            " AND rowid IN (SELECT id FROM letter"
+                            " WHERE user_id = :uid AND deleted_at IS NULL)"
+                            " ORDER BY rank LIMIT :lim OFFSET :off"
+                        ),
+                        {"q": sanitized, "uid": user_id, "lim": limit, "off": skip},
                     ).all()
                 ]
                 if rowids:

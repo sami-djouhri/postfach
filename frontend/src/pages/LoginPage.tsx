@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 
 export default function LoginPage() {
@@ -56,9 +55,6 @@ export default function LoginPage() {
             {loading ? 'Anmelden...' : 'Anmelden'}
           </button>
         </form>
-        <p className="auth-link">
-          Noch kein Konto? <Link to="/register">Registrieren</Link>
-        </p>
       </div>
     </div>
   );

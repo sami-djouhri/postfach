@@ -99,10 +99,14 @@ class Wechsel(unittest.TestCase):
     def setUp(self):
         self.client, self.Sitzung = _frische_app()
         self.addCleanup(self.client.close)
-        antwort = self.client.post("/api/auth/register", json={
-            "username": "pruefkonto", "password": ALT, "display_name": "Pruefkonto",
-        })
-        self.assertEqual(antwort.status_code, 201, antwort.text)
+        from app.auth import hash_password
+        from app.models import User
+        s = self.Sitzung()
+        s.add(User(username="pruefkonto", password_hash=hash_password(ALT), display_name="Pruefkonto"))
+        s.commit()
+        s.close()
+        antwort = self.client.post("/api/auth/login", json={"username": "pruefkonto", "password": ALT})
+        self.assertEqual(antwort.status_code, 200, antwort.text)
 
     def test_wechsel_traegt_und_das_alte_passwort_gilt_danach_nicht_mehr(self):
         antwort = self.client.post("/api/auth/change-password", json={

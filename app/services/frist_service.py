@@ -98,6 +98,11 @@ def _plus_monate(d: date, n: int) -> date:
     return date(j, m, min(d.day, calendar.monthrange(j, m)[1]))
 
 
+def monate_zurueck(d: date, n: int) -> date:
+    """``n`` Kalendermonate vor ``d``, am Monatsende abgeschnitten (31.05. - 3 = 29.02.)."""
+    return _plus_monate(d, -n)
+
+
 def _stelle(text: str, anfang: int, ende: int) -> str:
     a = max(0, anfang - 40)
     e = min(len(text), ende + 20)

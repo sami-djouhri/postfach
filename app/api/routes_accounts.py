@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.db import get_db
-from app.models import Account, Letter, User
+from app.models import Account, Correspondent, Letter, User
+from app.services.frist_service import monate_zurueck
 
 router = APIRouter(prefix="/api/accounts", tags=["accounts"])
 
@@ -21,6 +22,16 @@ _ALLOWED = {
     "start_date", "end_date", "notice_period_months", "notice_deadline",
     "notes", "is_active", "correspondent_id",
 }
+
+
+def _eigener_absender(db: Session, user_id: int, payload: dict) -> None:
+    """Ein Vertragskonto darf nur auf einen Absender desselben Mandanten zeigen."""
+    cid = payload.get("correspondent_id")
+    if cid is None:
+        return
+    c = db.get(Correspondent, cid) if isinstance(cid, int) and not isinstance(cid, bool) else None
+    if c is None or c.user_id != user_id:
+        raise HTTPException(status_code=400, detail="correspondent not found")
 
 
 def _serialize(a: Account, letter_count: int = 0) -> dict:
@@ -88,6 +99,7 @@ def create_account(
     unknown = set(payload.keys()) - _ALLOWED
     if unknown:
         raise HTTPException(status_code=400, detail=f"unsupported: {sorted(unknown)}")
+    _eigener_absender(db, user.id, payload)
     a = Account(user_id=user.id, name=str(payload["name"])[:200])
     for k in _ALLOWED:
         if k in payload and k != "name":
@@ -111,6 +123,7 @@ def patch_account(
     unknown = set(payload.keys()) - _ALLOWED
     if unknown:
         raise HTTPException(status_code=400, detail=f"unsupported: {sorted(unknown)}")
+    _eigener_absender(db, user.id, payload)
     for k, v in payload.items():
         setattr(a, k, v)
     db.commit()
@@ -153,8 +166,7 @@ def upcoming_notice(
         if not deadline_str and a.end_date and a.notice_period_months:
             try:
                 ed = datetime.strptime(a.end_date, "%Y-%m-%d").date()
-                # rückwärts in Monaten: vereinfacht 30 Tage/Monat
-                deadline = ed - timedelta(days=a.notice_period_months * 30)
+                deadline = monate_zurueck(ed, a.notice_period_months)
                 deadline_str = deadline.isoformat()
             except ValueError:
                 continue

@@ -29,6 +29,18 @@ def jahr_ausdruck():
     )
 
 
+def utc_ohne_zone(wert: datetime | None) -> datetime | None:
+    """Zeitpunkt mit Zone nach UTC umrechnen und die Zone ablegen.
+
+    Die Spalten sind zonenlos und werden gegen UTC verglichen. SQLite speichert
+    einen Wert mit Zone sonst mit seiner Wanduhrzeit, ein ``+05:00`` verschob
+    die Wiedervorlage still um fuenf Stunden.
+    """
+    if wert is not None and wert.tzinfo is not None:
+        return wert.astimezone(timezone.utc).replace(tzinfo=None)
+    return wert
+
+
 class LetterService:
     def __init__(self, db: Session):
         self.db = db
@@ -164,6 +176,8 @@ class LetterService:
         # Caller liefert nur Keys mit, die im Payload waren (exclude_unset=True),
         # daher dürfen wir hier nicht generell None-Werte filtern.
         nullable_explicit = {"snoozed_until", "paperless_id", "frist_bis"}
+        if "snoozed_until" in kwargs:
+            kwargs["snoozed_until"] = utc_ohne_zone(kwargs["snoozed_until"])
         for key, value in kwargs.items():
             if key in nullable_explicit or value is not None:
                 setattr(letter, key, value)
@@ -222,6 +236,20 @@ class LetterService:
     def count_by_user(self, user_id: int) -> int:
         return self.db.execute(
             select(func.count(Letter.id)).where(Letter.user_id == user_id, Letter.deleted_at.is_(None))
+        ).scalar() or 0
+
+    def count_offen(self, user_id: int) -> int:
+        """Offene Briefe wie die Liste ``list_all(is_archived=False, status="offen")``:
+        nicht geloescht, nicht archiviert, nicht erledigt, nicht zurueckgestellt."""
+        now = datetime.now(timezone.utc)
+        return self.db.execute(
+            select(func.count(Letter.id)).where(
+                Letter.user_id == user_id,
+                Letter.deleted_at.is_(None),
+                Letter.is_archived == False,  # noqa: E712
+                Letter.erledigt_am.is_(None),
+                or_(Letter.snoozed_until.is_(None), Letter.snoozed_until <= now),
+            )
         ).scalar() or 0
 
     def count_archived(self, user_id: int) -> int:
